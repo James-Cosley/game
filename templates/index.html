@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WordGrid — Daily Logic Puzzle</title>
+  <style>
+    :root {
+      --bg: #121213;
+      --surface: #1a1a1c;
+      --border: #3a3a3c;
+      --text: #f8f9fa;
+      --muted: #9a9aa0;
+      --key-bg: #818384;
+      --key-text: #ffffff;
+      --correct: #538d4e;
+      --present: #b59f3b;
+      --absent: #3a3a3c;
+      --accent: #4f8ef7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%;
+      max-width: 640px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+
+    .meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .stats-bar {
+      display: flex;
+      gap: 14px;
+      font-size: 0.85rem;
+    }
+
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+    }
+
+    main {
+      width: 100%;
+      max-width: 520px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 16px 24px;
+      gap: 20px;
+    }
+
+    .toast-area {
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toast {
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 8px 14px;
+      border-radius: 8px;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    .toast.visible {
+      opacity: 1;
+    }
+
+    .board {
+      display: grid;
+      grid-template-rows: repeat({{ max_guesses }}, 1fr);
+      gap: 6px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat({{ word_length }}, 58px);
+      gap: 6px;
+    }
+
+    .tile {
+      height: 58px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      user-select: none;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .tile.filled {
+      border-color: #6b6b70;
+    }
+
+    .tile.correct {
+      background: var(--correct);
+      border-color: var(--correct);
+    }
+
+    .tile.present {
+      background: var(--present);
+      border-color: var(--present);
+    }
+
+    .tile.absent {
+      background: var(--absent);
+      border-color: var(--absent);
+    }
+
+    .end-banner {
+      display: none;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+
+    .end-banner.visible {
+      display: block;
+    }
+
+    .end-banner p {
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .keyboard {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .key {
+      min-width: 36px;
+      height: 52px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 6px;
+      background: var(--key-bg);
+      color: var(--key-text);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .key.wide {
+      min-width: 62px;
+      font-size: 0.8rem;
+    }
+
+    .key.correct { background: var(--correct); }
+    .key.present { background: var(--present); }
+    .key.absent  { background: var(--absent); opacity: 0.75; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">WORDGRID</div>
+      <div class="meta" id="puzzle-meta">Loading daily puzzle...</div>
+    </div>
+    <div class="stats-bar">
+      <div class="stat-pill">Played: <strong id="stat-played">0</strong></div>
+      <div class="stat-pill">Streak: <strong id="stat-streak">0</strong></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="toast-area">
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <div class="board" id="board" aria-label="Puzzle Board"></div>
+
+    <div class="end-banner" id="end-banner">
+      <p id="end-message"></p>
+      <button class="btn" id="share-btn" type="button">Copy Share Grid</button>
+    </div>
+
+    <div class="keyboard" id="keyboard" aria-label="On-screen Keyboard"></div>
+  </main>
+
+  <script>
+    const WORD_LENGTH = {{ word_length }};
+    const MAX_GUESSES = {{ max_guesses }};
+    const STATS_KEY = "wordgrid_stats_v1";
+
+    const KEYBOARD_ROWS = [
+      ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+      ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+      ["ENTER", "Z", "X", "C", "V", "B", "N", "M", "BACK"]
+    ];
+
+    const RANK = { absent: 1, present: 2, correct: 3 };
+
+    let puzzleDate = "";
+    let puzzleNumber = 1;
+    let currentGuess = "";
+    let rows = []; // { guess: string, statuses: string[] }
+    let gameOver = false;
+    let won = false;
+    let shareTextCache = "";
+
+    function loadStats() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STATS_KEY) || "{}");
+        return {
+          played: Number(parsed.played || 0),
+          streak: Number(parsed.streak || 0),
+          lastCompletedDate: parsed.lastCompletedDate || null
+        };
+      } catch {
+        return { played: 0, streak: 0, lastCompletedDate: null };
+      }
+    }
+
+    function saveStats(stats) {
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+      renderStats(stats);
+    }
+
+    function renderStats(stats = loadStats()) {
+      document.getElementById("stat-played").textContent = stats.played;
+      document.getElementById("stat-streak").textContent = stats.streak;
+    }
+
+    function recordGameOutcome(didWin) {
+      const stats = loadStats();
+      if (stats.lastCompletedDate === puzzleDate) return;
+      stats.played += 1;
+      stats.streak = didWin ? stats.streak + 1 : 0;
+      stats.lastCompletedDate = puzzleDate;
+      saveStats(stats);
+    }
+
+    function storageKeyForDay(dateStr) {
+      return `wordgrid_state_${dateStr}`;
+    }
+
+    function persistDayState() {
+      if (!puzzleDate) return;
+      localStorage.setItem(
+        storageKeyForDay(puzzleDate),
+        JSON.stringify({ rows, gameOver, won, shareTextCache })
+      );
+    }
+
+    function showToast(message) {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.classList.add("visible");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("visible"), 1800);
+    }
+
+    function buildBoard() {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+      for (let r = 0; r < MAX_GUESSES; r++) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "row";
+        for (let c = 0; c < WORD_LENGTH; c++) {
+          const tile = document.createElement("div");
+          tile.className = "tile";
+          tile.id = `tile-${r}-${c}`;
+          rowEl.appendChild(tile);
+        }
+        board.appendChild(rowEl);
+      }
+    }
+
+    function buildKeyboard() {
+      const kb = document.getElementById("keyboard");
+      kb.innerHTML = "";
+      for (const rowKeys of KEYBOARD_ROWS) {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "kb-row";
+        for (const k of rowKeys) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "key" + (k === "ENTER" || k === "BACK" ? " wide" : "");
+          btn.dataset.key = k;
+          btn.textContent = k === "BACK" ? "DEL" : k;
+          btn.addEventListener("click", () => handleKey(k));
+          rowDiv.appendChild(btn);
+        }
+        kb.appendChild(rowDiv);
+      }
+    }
+
+    function renderBoardAndKeys() {
+      const bestKeyStatus = {};
+
+      for (let r = 0; r < MAX_GUESSES; r++) {
+        const submitted = rows[r];
+        const activeText = r === rows.length && !gameOver ? currentGuess : "";
+
+        for (let c = 0; c < WORD_LENGTH; c++) {
+          const tile = document.getElementById(`tile-${r}-${c}`);
+          tile.className = "tile";
+          if (submitted) {
+            const letter = submitted.guess[c] || "";
+            const status = submitted.statuses[c] || "absent";
+            tile.textContent = letter;
+            tile.classList.add("filled", status);
+
+            const prev = bestKeyStatus[letter];
+            if (!prev || RANK[status] > RANK[prev]) {
+              bestKeyStatus[letter] = status;
+            }
+          } else if (r === rows.length && !gameOver) {
+            const letter = activeText[c] || "";
+            tile.textContent = letter;
+            if (letter) tile.classList.add("filled");
+          } else {
+            tile.textContent = "";
+          }
+        }
+      }
+
+      document.querySelectorAll(".key").forEach((btn) => {
+        const k = btn.dataset.key;
+        btn.classList.remove("correct", "present", "absent");
+        if (bestKeyStatus[k]) {
+          btn.classList.add(bestKeyStatus[k]);
+        }
+      });
+
+      const banner = document.getElementById("end-banner");
+      const msg = document.getElementById("end-message");
+      if (gameOver) {
+        banner.classList.add("visible");
+        msg.textContent = won
+          ? `Solved in ${rows.length}/${MAX_GUESSES}!`
+          : `Out of guesses — come back tomorrow for #${puzzleNumber + 1}.`;
+      } else {
+        banner.classList.remove("visible");
+      }
+    }
+
+    async function submitGuess() {
+      if (gameOver) return;
+      if (currentGuess.length !== WORD_LENGTH) {
+        showToast(`Enter ${WORD_LENGTH} letters`);
+        return;
+      }
+
+      const res = await fetch("/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guess: currentGuess,
+          priorGuesses: rows.map((x) => x.guess),
+          date: puzzleDate
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Invalid guess");
+        return;
+      }
+
+      rows.push({ guess: data.guess, statuses: data.statuses });
+      currentGuess = "";
+      gameOver = Boolean(data.gameOver);
+      won = Boolean(data.won);
+
+      if (gameOver) {
+        recordGameOutcome(won);
+        const shareRes = await fetch("/api/share", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rows: rows.map((x) => x.statuses),
+            won,
+            date: puzzleDate
+          })
+        });
+        const shareData = await shareRes.json();
+        if (shareRes.ok) shareTextCache = shareData.shareText || "";
+      }
+
+      persistDayState();
+      renderBoardAndKeys();
+    }
+
+    function handleKey(key) {
+      if (gameOver) return;
+      if (key === "ENTER") {
+        submitGuess();
+      } else if (key === "BACK") {
+        currentGuess = currentGuess.slice(0, -1);
+        renderBoardAndKeys();
+      } else if (/^[A-Z]$/.test(key) && currentGuess.length < WORD_LENGTH) {
+        currentGuess += key;
+        renderBoardAndKeys();
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toUpperCase();
+      if (k === "ENTER") {
+        e.preventDefault();
+        handleKey("ENTER");
+      } else if (k === "BACKSPACE") {
+        e.preventDefault();
+        handleKey("BACK");
+      } else if (/^[A-Z]$/.test(k)) {
+        handleKey(k);
+      }
+    });
+
+    document.getElementById("share-btn").addEventListener("click", async () => {
+      if (!shareTextCache) return;
+      try {
+        await navigator.clipboard.writeText(shareTextCache);
+        showToast("Copied results to clipboard!");
+      } catch {
+        showToast("Copy failed — select manually");
+      }
+    });
+
+    async function init() {
+      buildBoard();
+      buildKeyboard();
+      renderStats();
+
+      const res = await fetch("/api/puzzle");
+      const meta = await res.json();
+      puzzleDate = meta.date;
+      puzzleNumber = meta.puzzleNumber;
+      document.getElementById("puzzle-meta").textContent = `Puzzle #${puzzleNumber} · ${puzzleDate}`;
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKeyForDay(puzzleDate)) || "null");
+        if (saved && Array.isArray(saved.rows)) {
+          rows = saved.rows;
+          gameOver = Boolean(saved.gameOver);
+          won = Boolean(saved.won);
+          shareTextCache = saved.shareTextCache || "";
+        }
+      } catch {
+        // Ignore corrupted local storage entry
+      }
+
+      renderBoardAndKeys();
+    }
+
+    init();
+  </script>
+</body>
+</html>
